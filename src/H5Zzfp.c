@@ -119,8 +119,18 @@ const H5Z_class2_t H5Z_ZFP[1] = {{
 #ifdef H5Z_ZFP_AS_LIB
 int H5Z_zfp_initialize(void)
 {
+#ifdef H5Z_ZFP_DECODE_ONLY
     if (H5Zfilter_avail(H5Z_FILTER_ZFP))
         return 1;
+#else
+    unsigned int config = 0;
+
+    /* H5Zfilter_avail may load a decode-only plugin. If so, replace it below. */
+    if (H5Zfilter_avail(H5Z_FILTER_ZFP) > 0 &&
+        H5Zget_filter_info(H5Z_FILTER_ZFP, &config) >= 0 &&
+        (config & H5Z_FILTER_CONFIG_ENCODE_ENABLED))
+        return 1;
+#endif
     if (H5Zregister(H5Z_ZFP)<0)
         return -1;
     h5z_zfp_was_registered = 1;
@@ -659,7 +669,7 @@ H5Z_filter_zfp(unsigned int flags, size_t cd_nelmts,
     else /* compression */
     {
 #ifdef H5Z_ZFP_DECODE_ONLY
-        /* HDF5 checks encoder_present first, so this is not normally reached */
+        /* HDF5 usually checks encoder_present first, but H5Dset_extent can get here */
         H5Z_ZFP_PUSH_AND_GOTO(H5E_PLINE, H5E_NOENCODER, 0, "filter built without compression support");
 #else
         size_t msize, zsize;

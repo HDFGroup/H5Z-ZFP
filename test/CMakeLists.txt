@@ -69,6 +69,28 @@ foreach (PROG write read)
   endif ()
 endforeach ()
 
+add_executable(test_read_lib test_read.c)
+target_link_libraries(test_read_lib h5z_zfp_static)
+if (NOT WIN32)
+  target_link_libraries(test_read_lib m)
+endif ()
+
+#------------------------------------------------------------------------------#
+# Version compatibility tests
+#------------------------------------------------------------------------------#
+set(H5FILES ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_030040.h5 ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_030235.h5 ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_110050.h5 ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_110xxx.h5)
+set(RETSTAT FALSE FALSE FALSE TRUE)
+list(LENGTH H5FILES NH5FILES)
+math(EXPR NH5FILES "${NH5FILES} - 1")
+foreach (IFILE RANGE ${NH5FILES})
+  list(GET H5FILES ${IFILE} H5FILE)
+  list(GET RETSTAT ${IFILE} STATUS)
+
+  math(EXPR VERSION_NO "${IFILE} + 1")
+  add_test(NAME test-version-${VERSION_NO} COMMAND $<TARGET_FILE:test_read_lib> ifile=${H5FILE} max_reldiff=0.025 ret=2)
+  set_tests_properties(test-version-${VERSION_NO} PROPERTIES WILL_FAIL ${STATUS})
+endforeach ()
+
 # The remaining tests all need the encoder
 if (H5Z_ZFP_DECODE_ONLY)
   return ()
@@ -104,11 +126,11 @@ if (NOT WIN32)
   target_link_libraries(test_write_lib m)
 endif ()
 
-add_executable(test_read_lib test_read.c)
-target_link_libraries(test_read_lib h5z_zfp_static)
-if (NOT WIN32)
-  target_link_libraries(test_read_lib m)
-endif ()
+# A decode-only plugin must not replace the encoder of the linked library
+add_test(NAME test-lib-write-with-decode-only-plugin
+  COMMAND $<TARGET_FILE:test_write_lib> zfpmode=1 rate=16 ofile=test_zfp-lib-decode-only.h5)
+set_tests_properties(test-lib-write-with-decode-only-plugin PROPERTIES
+  ENVIRONMENT "HDF5_PLUGIN_PATH=${DECODE_ONLY_PLUGIN_PATH}")
 
 if (FORTRAN_INTERFACE)
   add_executable(test_rw_fortran test_rw_fortran.F90)
@@ -995,22 +1017,6 @@ if (NOT MSVC)
   set_tests_properties(test-h5repack-cleanup   PROPERTIES FIXTURES_REQUIRED "h5repack-cleanup")
   set_tests_properties(test-h5repack-cleanup   PROPERTIES FIXTURES_CLEANUP  "h5repack;h5repack-filesizes")
 endif ()
-
-#------------------------------------------------------------------------------#
-# Version compatibility tests
-#------------------------------------------------------------------------------#
-set(H5FILES ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_030040.h5 ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_030235.h5 ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_110050.h5 ${CMAKE_CURRENT_SOURCE_DIR}/test_zfp_110xxx.h5)
-set(RETSTAT FALSE FALSE FALSE TRUE)
-list(LENGTH H5FILES NH5FILES)
-math(EXPR NH5FILES "${NH5FILES} - 1")
-foreach (IFILE RANGE ${NH5FILES})
-  list(GET H5FILES ${IFILE} H5FILE)
-  list(GET RETSTAT ${IFILE} STATUS)
-
-  math(EXPR VERSION_NO "${IFILE} + 1")
-  add_test(NAME test-version-${VERSION_NO} COMMAND $<TARGET_FILE:test_read_lib> ifile=${H5FILE} max_reldiff=0.025 ret=2)
-  set_tests_properties(test-version-${VERSION_NO} PROPERTIES WILL_FAIL ${STATUS})
-endforeach ()
 
 if (FORTRAN_INTERFACE)
   set(H5FILE test_zfp_fortran_version.h5)
